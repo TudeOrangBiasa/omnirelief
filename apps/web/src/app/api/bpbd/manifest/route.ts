@@ -2,15 +2,54 @@ import { randomInt } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getProfil } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { validasiManifestDraft } from "@/lib/validasi";
+import { validasiManifestDraft, cariBatchKedaluwarsa } from "@/lib/validasi";
 import { batchTerlewati, type BatchSisa } from "@/lib/fefo";
-import { petaTerpakai } from "@/lib/stok";
+import { petaTerpakai, statusBebasStok } from "@/lib/stok";
 import {
   baris,
   tunggal,
   type AlokasiRow,
   type BatchRow,
+  type ManifestItemRow,
+  type ManifestRow,
 } from "@/lib/supabase/baris";
+
+export async function GET() {
+  const profil = await getProfil();
+  if (!profil)
+    return NextResponse.json({ ok: false, galat: "belum masuk" }, { status: 401 });
+  if (profil.peran !== "BPBD")
+    return NextResponse.json({ ok: false, galat: "khusus BPBD" }, { status: 403 });
+  const admin = createAdminClient();
+  const { data: mentahDraf, error } = await admin
+    .from("manifest")
+    .select("id,kode,posko_id,tim")
+    .eq("status", "DRAFT")
+    .order("id", { ascending: false });
+  if (error)
+    return NextResponse.json({ ok: false, galat: "gagal memuat draf" }, { status: 500 });
+  const draf = baris<ManifestRow>(mentahDraf);
+  const ids = draf.map((d) => d.id);
+  const { data: mentahItem } = ids.length > 0
+    ? await admin.from("manifest_item").select("manifest_id,batch_id,jumlah").in("manifest_id", ids)
+    : { data: [] as unknown[] };
+  const itemPerDraf = new Map<number, ManifestItemRow[]>();
+  for (const r of baris<ManifestItemRow & { manifest_id: number }>(mentahItem)) {
+    const daftar = itemPerDraf.get(r.manifest_id) ?? [];
+    daftar.push({ batch_id: r.batch_id, jumlah: r.jumlah });
+    itemPerDraf.set(r.manifest_id, daftar);
+  }
+  return NextResponse.json({
+    ok: true,
+    draf: draf.map((d) => ({
+      id: d.id,
+      kode: d.kode,
+      posko_id: d.posko_id,
+      tim: d.tim,
+      items: itemPerDraf.get(d.id) ?? [],
+    })),
+  });
+}
 
 export function buatKodeManifest(tahun: number): string {
   return `MNF-${tahun}-${String(randomInt(0, 10000)).padStart(4, "0")}`;
@@ -50,6 +89,15 @@ export async function POST(request: Request) {
         { status: 400 }
       );
   }
+  const kedaluwarsa = cariBatchKedaluwarsa(
+    valid.items,
+    new Map([...petaBatch].map(([id, b]) => [id, { kode: b.kode_sumbangan, kedaluwarsa: b.kedaluwarsa }]))
+  );
+  if (kedaluwarsa !== null)
+    return NextResponse.json(
+      { ok: false, galat: `batch ${kedaluwarsa} kedaluwarsa. Jangan dipakai.` },
+      { status: 400 }
+    );
 
   const { data: alokasi } = await admin
     .from("manifest_item")
@@ -58,7 +106,7 @@ export async function POST(request: Request) {
     baris<AlokasiRow>(alokasi).map((a) => ({
       batch_id: a.batch_id,
       jumlah: a.jumlah,
-      batal: a.manifest?.status === "DIBATALKAN",
+      batal: statusBebasStok(a.manifest?.status),
     }))
   );
   for (const item of valid.items) {

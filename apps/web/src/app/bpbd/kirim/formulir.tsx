@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import QRCode from "qrcode";
 import { toast } from "sonner";
@@ -99,6 +99,9 @@ function IsiFormulirKirim() {
   const [barisKirim, setBarisKirim] = useState<Baris[]>([{ batch_id: 0, jumlah: 0 }]);
   const [kebutuhan, setKebutuhan] = useState<Kebutuhan[]>([]);
   const [draf, setDraf] = useState<{ id: number; kode: string; peringatan: string[] } | null>(null);
+  const [drafTersimpan, setDrafTersimpan] = useState<
+    { id: number; kode: string; posko_id: number; tim: string; items: Baris[] }[]
+  >([]);
   const [hasil, setHasil] = useState<{ kode: string; url_publik: string; qr: string } | null>(null);
   const [galat, setGalat] = useState<string | null>(null);
   const [memuat, setMemuat] = useState(true);
@@ -115,6 +118,20 @@ function IsiFormulirKirim() {
     },
     []
   );
+
+  const muatDraf = useCallback(async () => {
+    try {
+      const res = await fetch("/api/bpbd/manifest");
+      const data: unknown = await res.json();
+      if (typeof data === "object" && data !== null && "ok" in data && "draf" in data && data.ok === true) {
+        setDrafTersimpan(
+          baris<{ id: number; kode: string; posko_id: number; tim: string; items: Baris[] }>(data.draf)
+        );
+      }
+    } catch {
+      /* daftar draf opsional, abaikan */
+    }
+  }, []);
 
   useEffect(() => {
     void (async () => {
@@ -137,6 +154,7 @@ function IsiFormulirKirim() {
         if (typeof dk === "object" && dk !== null && "ok" in dk && dk.ok === true && "prioritas" in dk) {
           setKebutuhan(baris<Kebutuhan>(dk.prioritas));
         }
+        await muatDraf();
       } catch {
         setGalat("Gagal memuat posko dan batch. Coba muat ulang halaman.");
       } finally {
@@ -144,7 +162,7 @@ function IsiFormulirKirim() {
         setMemuat(false);
       }
     })();
-  }, []);
+  }, [muatDraf]);
 
   useEffect(() => {
     if (poskoOtomatis || posko.length === 0) return;
@@ -220,6 +238,8 @@ function IsiFormulirKirim() {
 
   function pakaiBatch(id: number) {
     if (barisKirim.some((r) => r.batch_id === id)) return;
+    const target = batch.find((b) => b.id === id);
+    if (!target || labelKedaluwarsa(target).lewat) return;
     const kosong = barisKirim.findIndex((r) => r.batch_id === 0);
     if (kosong >= 0) {
       const ganti = [...barisKirim];
@@ -254,6 +274,7 @@ function IsiFormulirKirim() {
           ? mentahPeringatan.filter((p): p is string => typeof p === "string")
           : [];
         setDraf({ id, kode, peringatan });
+        await muatDraf();
         toast.success(`Draf ${kode} tersimpan.`);
         setSuksesDraf(true);
         if (timerSukses.current !== null) window.clearTimeout(timerSukses.current);
@@ -292,6 +313,7 @@ function IsiFormulirKirim() {
           margin: 2,
         });
         setHasil({ kode, url_publik: url, qr });
+        await muatDraf();
         toast.success(`Manifest ${kode} terkunci publik.`);
         setSuksesKunci(true);
         if (timerSukses.current !== null) window.clearTimeout(timerSukses.current);
@@ -306,6 +328,44 @@ function IsiFormulirKirim() {
             : "Gagal mempublikasikan.",
         );
       }
+    } catch {
+      setGalat("Jaringan bermasalah. Coba lagi.");
+    } finally {
+      setSibuk(false);
+    }
+  }
+
+  function lanjutkanDraf(pilih: { id: number; kode: string; posko_id: number; tim: string; items: Baris[] }) {
+    setHasil(null);
+    setPoskoId(String(pilih.posko_id));
+    setTim(pilih.tim);
+    setBarisKirim(pilih.items.length > 0 ? pilih.items.map((r) => ({ ...r })) : [{ batch_id: 0, jumlah: 0 }]);
+    setDraf({ id: pilih.id, kode: pilih.kode, peringatan: [] });
+    toast.success(`Draf ${pilih.kode} dibuka kembali.`);
+  }
+
+  async function batalkanDraf(pilih: { id: number; kode: string }) {
+    if (!window.confirm(`Batalkan draf ${pilih.kode}? Stok batch kembali tersedia.`)) return;
+    setSibuk(true);
+    setGalat(null);
+    try {
+      const res = await fetch(`/api/bpbd/manifest/${pilih.id}`, { method: "DELETE" });
+      const data: unknown = await res.json();
+      const ok = typeof data === "object" && data !== null && "ok" in data && data.ok === true;
+      if (!ok) {
+        setGalat(
+          typeof data === "object" && data !== null && "galat" in data
+            ? String(data.galat)
+            : "Gagal membatalkan draf.",
+        );
+        return;
+      }
+      if (draf?.id === pilih.id) {
+        setDraf(null);
+        setBarisKirim([{ batch_id: 0, jumlah: 0 }]);
+      }
+      toast.success(`Draf ${pilih.kode} dibatalkan. Stok kembali tersedia.`);
+      await muatDraf();
     } catch {
       setGalat("Jaringan bermasalah. Coba lagi.");
     } finally {
@@ -356,6 +416,45 @@ function IsiFormulirKirim() {
           <AlertTitle>Gagal</AlertTitle>
           <AlertDescription>{galat}</AlertDescription>
         </Alert>
+      )}
+      {drafTersimpan.length > 0 && (
+        <section aria-label="Draf tersimpan" className="flex flex-col gap-2 rounded-none border bg-card p-4">
+          <h2 className="text-base font-bold text-primary">Draf tersimpan ({drafTersimpan.length})</h2>
+          <p className="text-sm text-muted-foreground">
+            Draf tidak mengunci stok. Lanjutkan untuk mengunci, atau batalkan agar hilang dari daftar.
+          </p>
+          <ul className="flex flex-col gap-2">
+            {drafTersimpan.map((s) => {
+              const tujuan = posko.find((p) => p.id === s.posko_id);
+              const total = s.items.reduce((jumlah, r) => jumlah + r.jumlah, 0);
+              const dibuka = draf?.id === s.id;
+              return (
+                <li key={s.id} className="flex flex-col gap-2 border p-3 sm:flex-row sm:items-center">
+                  <div className="flex-1 text-sm">
+                    <p className="font-mono font-bold">{s.kode}</p>
+                    <p className="text-muted-foreground">
+                      {tujuan ? `${tujuan.nama} (${tujuan.wilayah})` : `Posko ${s.posko_id}`} · {s.tim} · {total} paket
+                    </p>
+                  </div>
+                  <div className="flex gap-2">
+                    {dibuka ? (
+                      <Badge className="inline-flex min-h-12 items-center border-transparent bg-success-bg text-success">
+                        Dibuka
+                      </Badge>
+                    ) : (
+                      <Button variant="outline" onClick={() => lanjutkanDraf(s)} disabled={sibuk} className="min-h-12">
+                        Lanjutkan
+                      </Button>
+                    )}
+                    <Button variant="outline" onClick={() => void batalkanDraf({ id: s.id, kode: s.kode })} disabled={sibuk} className="min-h-12 text-destructive">
+                      Batalkan
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
       {hasil ? (
         <Card className="animate-enter border-transparent bg-success-bg">
@@ -492,12 +591,12 @@ function IsiFormulirKirim() {
           <div className="flex flex-col gap-1">
             <Label htmlFor="kirim-posko">Posko tujuan</Label>
             <Select value={poskoId} onValueChange={(v) => setPoskoId(v ?? "")}>
-              <SelectTrigger id="kirim-posko" className="min-h-12">
+              <SelectTrigger id="kirim-posko" className="min-h-12 w-full">
                 <SelectValue placeholder="Pilih posko" />
               </SelectTrigger>
               <SelectContent>
                 {posko.map((p) => (
-                  <SelectItem key={p.id} value={String(p.id)}>
+                  <SelectItem key={p.id} value={String(p.id)} title={`${p.nama} (${p.wilayah})`}>
                     {p.nama} ({p.wilayah})
                   </SelectItem>
                 ))}
@@ -591,6 +690,16 @@ function IsiFormulirKirim() {
                             <Badge className="border-transparent bg-success-bg text-success">
                               Dipilih
                             </Badge>
+                          ) : exp.lewat ? (
+                            <Button
+                              variant="outline"
+                              disabled
+                              title="Batch kedaluwarsa. Jangan dipakai."
+                              aria-label={`${b.kode_sumbangan} kedaluwarsa, tidak bisa dipakai`}
+                              className="min-h-12"
+                            >
+                              Kedaluwarsa
+                            </Button>
                           ) : (
                             <Button
                               variant="outline"
@@ -631,7 +740,7 @@ function IsiFormulirKirim() {
                 </SelectTrigger>
                 <SelectContent>
                   {batch.map((b) => (
-                    <SelectItem key={b.id} value={String(b.id)}>
+                    <SelectItem key={b.id} value={String(b.id)} disabled={labelKedaluwarsa(b).lewat}>
                       {labelBatch(b)}
                     </SelectItem>
                   ))}

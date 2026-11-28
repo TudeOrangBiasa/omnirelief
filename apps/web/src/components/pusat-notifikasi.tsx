@@ -12,6 +12,7 @@ import {
   TooltipTrigger,
 } from "@omnirelief/ui/components/tooltip";
 import { baris, type AntreanRow, type PantauRow } from "@/lib/supabase/baris";
+import type { NavPeran } from "@/lib/navigasi";
 import {
   BAKU_NOTIFIKASI,
   bacaPengaturanNotifikasi,
@@ -69,7 +70,7 @@ function stempel(waktu: string): string {
   return hasil;
 }
 
-export default function PusatNotifikasi() {
+export default function PusatNotifikasi({ peran }: { peran: NavPeran }) {
   const [buka, setBuka] = useState(false);
   const [daftar, setDaftar] = useState<Notif[]>([]);
   const [dibaca, setDibaca] = useState<string[]>([]);
@@ -80,6 +81,11 @@ export default function PusatNotifikasi() {
   const sudahMuat = useRef(false);
 
   const muat = useCallback(async (): Promise<void> => {
+    if (peran !== "BPBD") {
+      setDaftar([]);
+      setGagal(false);
+      return;
+    }
     try {
       const [p, a]: unknown[] = await Promise.all([
         fetch("/api/bpbd/pantauan").then((r) => r.json()),
@@ -119,7 +125,7 @@ export default function PusatNotifikasi() {
       setDaftar([]);
       setGagal(true);
     }
-  }, []);
+  }, [peran]);
 
   useEffect(() => {
     setDibaca(bacaDibaca());

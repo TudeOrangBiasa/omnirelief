@@ -1,3 +1,5 @@
+import { sisaHariKalender } from "./tanggal";
+
 const KOLOM_LAPORAN = [
   "bayi",
   "balita",
@@ -9,7 +11,7 @@ const KOLOM_LAPORAN = [
 
 export type AngkaLaporan = Record<(typeof KOLOM_LAPORAN)[number], number>;
 
-export function validasiLaporan(body: Record<string, unknown>) {
+ export function validasiLaporan(body: Record<string, unknown>) {
   const angka: AngkaLaporan = {
     bayi: 0,
     balita: 0,
@@ -95,6 +97,19 @@ export function validasiManifestDraft(body: Record<string, unknown>) {
         : null,
     items,
   };
+}
+
+/** Kode batch pertama yang kedaluwarsa per hari ini, atau null bila semua layak. Murni. */
+export function cariBatchKedaluwarsa(
+  items: ItemDraft[],
+  info: Map<number, { kode: string; kedaluwarsa: string | null }>,
+  kini = new Date()
+): string | null {
+  for (const item of items) {
+    const b = info.get(item.batch_id);
+    if (b?.kedaluwarsa != null && sisaHariKalender(b.kedaluwarsa, kini) < 0) return b.kode;
+  }
+  return null;
 }
 
 const STATUS_TIM = ["KELUAR_GUDANG", "DALAM_PERJALANAN", "TIBA", "CHECKIN"] as const;

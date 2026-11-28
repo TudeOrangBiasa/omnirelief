@@ -31,10 +31,12 @@ function TombolMasuk({ label }: { label: string }) {
 
 export default function FormulirMasuk({
   tahapSatu,
+  aksiKredensial,
   tahapDua,
   galat,
 }: {
   tahapSatu: (data: FormData) => Promise<{ perluPin: true } | undefined>;
+  aksiKredensial: (data: FormData) => Promise<void>;
   tahapDua: (data: FormData) => Promise<void>;
   galat: string | null;
 }) {
@@ -122,7 +124,7 @@ export default function FormulirMasuk({
         </div>
       )}
       {tahap === "kredensial" ? (
-        <form key={tahap} onSubmit={(e) => void kirimKredensial(e)} className="tahap-masuk flex flex-col gap-4">
+        <form key={tahap} method="post" action={aksiKredensial} onSubmit={(e) => void kirimKredensial(e)} className="tahap-masuk flex flex-col gap-4">
           <div className="flex flex-col gap-1">
             <Label htmlFor="masuk-email" className="text-white">Email</Label>
             <Input
@@ -202,7 +204,9 @@ export default function FormulirMasuk({
           </div>
         </form>
       ) : (
-        <form key={tahap} onSubmit={(e) => void kirimPin(e)} className="tahap-masuk flex flex-col gap-4">
+        <form key={tahap} method="post" action={tahapDua} onSubmit={(e) => void kirimPin(e)} className="tahap-masuk flex flex-col gap-4">
+          <input type="hidden" name="email" value={email} />
+          <input type="hidden" name="password" value={password} />
           <p className="text-sm text-white/70">
             Akun memakai kode otorisasi. Masukkan PIN 6 digit untuk {email || "akun kamu"}.
           </p>

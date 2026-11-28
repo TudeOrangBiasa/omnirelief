@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getProfil } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { petaTerpakai } from "@/lib/stok";
+import { petaTerpakai, statusBebasStok } from "@/lib/stok";
 import {
   baris,
   type AlokasiRow,
@@ -32,7 +32,7 @@ export async function GET() {
     baris<AlokasiRow>(mentahAlokasi).map((a) => ({
       batch_id: a.batch_id,
       jumlah: a.jumlah,
-      batal: a.manifest?.status === "DIBATALKAN",
+      batal: statusBebasStok(a.manifest?.status),
     }))
   );
   return NextResponse.json({

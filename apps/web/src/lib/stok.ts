@@ -4,7 +4,12 @@ export type AlokasiRow = {
   batal: boolean;
 };
 
-export function petaTerpakai(rows: AlokasiRow[]): Map<number, number> {
+/** Draf belum mengunci stok, yang dibatalkan mengembalikan stok. */
+export function statusBebasStok(status: string | null | undefined): boolean {
+  return status === "DRAFT" || status === "DIBATALKAN";
+}
+
+ export function petaTerpakai(rows: AlokasiRow[]): Map<number, number> {
   const peta = new Map<number, number>();
   for (const r of rows) {
     if (r.batal) continue;
