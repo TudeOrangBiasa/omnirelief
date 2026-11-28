@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { validasiManifestDraft } from "./validasi";
+import { cariBatchKedaluwarsa, validasiManifestDraft } from "./validasi";
 import { batchTerlewati } from "./fefo";
-import { petaTerpakai } from "./stok";
-
+import { petaTerpakai, statusBebasStok } from "./stok";
 describe("validasi draf manifest", () => {
   const penuh = {
     posko_id: 2,
@@ -63,6 +62,32 @@ describe("peringatan FEFO", () => {
   });
 });
 
+describe("tolak batch kedaluwarsa", () => {
+  const kini = new Date("2026-11-28T00:00:00Z");
+  const info = new Map([
+    [1, { kode: "DNT-2026-001", kedaluwarsa: "2026-11-20" }],
+    [2, { kode: "DNT-2026-002", kedaluwarsa: "2026-12-20" }],
+    [3, { kode: "DNT-2026-003", kedaluwarsa: null as string | null }],
+  ]);
+
+  it("mengembalikan kode batch yang lewat hari ini", () => {
+    expect(cariBatchKedaluwarsa([{ batch_id: 1, jumlah: 5 }], info, kini)).toBe("DNT-2026-001");
+  });
+
+  it("meloloskan batch belum kedaluwarsa dan tanpa tanggal", () => {
+    expect(
+      cariBatchKedaluwarsa(
+        [
+          { batch_id: 2, jumlah: 5 },
+          { batch_id: 3, jumlah: 5 },
+        ],
+        info,
+        kini
+      )
+    ).toBe(null);
+  });
+});
+
 describe("peta terpakai", () => {
   it("menjumlahkan alokasi aktif dan membuang yang batal", () => {
     const peta = petaTerpakai([
@@ -72,5 +97,13 @@ describe("peta terpakai", () => {
     ]);
     expect(peta.get(1)).toBe(40);
     expect(peta.has(2)).toBe(false);
+  });
+
+  it("draf dan batalan bebas stok, terkunci memakai stok", () => {
+    expect(statusBebasStok("DRAFT")).toBe(true);
+    expect(statusBebasStok("DIBATALKAN")).toBe(true);
+    expect(statusBebasStok("TERKUNCI_PUBLIK")).toBe(false);
+    expect(statusBebasStok("PUNYA_LAPORAN")).toBe(false);
+    expect(statusBebasStok(null)).toBe(false);
   });
 });

@@ -50,6 +50,15 @@ export default async function MasukPage({
     redirect("/beranda" as Route);
   }
 
+  // Aksi form native (pra-hidrasi): password terkirim via body POST, tidak
+  // pernah jadi query string. Akun PIN butuh state klien, jadi arahkan ulang
+  // ke form segar dan biarkan pengguna masuk ulang setelah hidrasi.
+  async function aksiKredensial(formData: FormData): Promise<void> {
+    "use server";
+    const hasil = await tahapSatu(formData);
+    if (hasil?.perluPin) redirect("/masuk" as Route);
+  }
+
   async function tahapDua(formData: FormData) {
     "use server";
     const supabase = await createClient();
@@ -104,6 +113,7 @@ export default async function MasukPage({
       <div className="relative flex min-h-0 flex-col gap-6">
       <FormulirMasuk
         tahapSatu={tahapSatu}
+        aksiKredensial={aksiKredensial}
         tahapDua={tahapDua}
         galat={gagal ? (PESAN_GAGAL[gagal] ?? PESAN_GAGAL.kredensial) : null}
       />

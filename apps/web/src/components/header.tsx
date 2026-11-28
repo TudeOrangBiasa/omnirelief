@@ -15,7 +15,7 @@ import { Separator } from "@omnirelief/ui/components/separator";
 import { SidebarTrigger } from "@omnirelief/ui/components/sidebar";
 import { hitungAntrean } from "@/components/banner-offline";
 import { mintaBukaPintasan } from "@/components/pintasan-keyboard";
-import { zonaDasbor } from "@/lib/navigasi";
+import { zonaDasbor, type NavPeran } from "@/lib/navigasi";
 import {
   Tooltip,
   TooltipContent,
@@ -67,7 +67,7 @@ function remah(pathname: string): { label: string; href?: string }[] {
     { label: kedua },
   ];
 }
-export default function Header({ nama, masuk }: { nama: string | null; masuk: boolean }) {
+export default function Header({ nama, masuk, peran }: { nama: string | null; masuk: boolean; peran: NavPeran }) {
   const pathname = usePathname();
   const [daring, setDaring] = useState(true);
   const [antre, setAntre] = useState(0);
@@ -143,7 +143,7 @@ export default function Header({ nama, masuk }: { nama: string | null; masuk: bo
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
-          <PusatNotifikasi />
+          <PusatNotifikasi peran={peran} />
           {!nama && (
             <a
               href="/masuk"

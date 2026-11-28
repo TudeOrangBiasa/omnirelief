@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { getProfil } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { GENESIS_HASH, hashLog, hashManifest } from "@/lib/hash";
-import { petaTerpakai } from "@/lib/stok";
+import { petaTerpakai, statusBebasStok } from "@/lib/stok";
+import { cariBatchKedaluwarsa } from "@/lib/validasi";
 import {
   baris,
   tunggal,
@@ -56,7 +57,7 @@ export async function POST(
   const batchIds = items.map((i) => i.batch_id);
   const { data: mentahBatch } = await admin
     .from("stok_batch")
-    .select("id,jumlah,kode_sumbangan")
+    .select("id,jumlah,kode_sumbangan,kedaluwarsa")
     .in("id", batchIds);
   const petaBatch = new Map(
     baris<BatchRow>(mentahBatch).map((b) => [b.id, b] as const)
@@ -72,7 +73,7 @@ export async function POST(
     baris<AlokasiRow>(mentahAlokasi).map((a) => ({
       batch_id: a.batch_id,
       jumlah: a.jumlah,
-      batal: a.manifest?.status === "DIBATALKAN",
+      batal: statusBebasStok(a.manifest?.status),
     }))
   );
   for (const item of items) {
@@ -89,6 +90,15 @@ export async function POST(
         { status: 400 }
       );
   }
+  const kedaluwarsa = cariBatchKedaluwarsa(
+    items,
+    new Map([...petaBatch].map(([id, b]) => [id, { kode: b.kode_sumbangan, kedaluwarsa: b.kedaluwarsa }]))
+  );
+  if (kedaluwarsa !== null)
+    return NextResponse.json(
+      { ok: false, galat: `batch ${kedaluwarsa} kedaluwarsa. Batalkan draf dan buat ulang tanpa batch ini.` },
+      { status: 400 }
+    );
 
   const { data: mentahTerakhir } = await admin
     .from("manifest")

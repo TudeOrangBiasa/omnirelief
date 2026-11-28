@@ -80,9 +80,11 @@ export async function GET(request: Request) {
     let aktor: string | null = null;
     if (l.profil) {
       const peran = l.profil.peran;
+      const nama = typeof l.profil.nama === "string" ? l.profil.nama.trim() : "";
       if (peran === "BPBD") aktor = "Petugas BPBD";
       else if (peran === "GUDANG") aktor = "Petugas Gudang";
       else if (peran === "ADMIN") aktor = "Petugas Admin";
+      else if (peran === "TIM") aktor = nama === "" ? "Tim distribusi" : nama;
       else aktor = `Relawan ${posko}`;
     }
     return {
