@@ -61,3 +61,7 @@ temp
 # Rekaman mentah demo README, hanya hasil final yang di commit
 docs/gambar/raw-*
 docs/gambar/cut-*
+
+# Local agent state
+.claude/
+supabase/.temp/
